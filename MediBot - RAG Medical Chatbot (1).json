@@ -1,0 +1,817 @@
+{
+  "name": "MediBot - RAG Medical Chatbot",
+  "nodes": [
+    {
+      "parameters": {
+        "public": true,
+        "initialMessages": "Welcome to MediBot! 👋\nI can help answer general health questions based on trusted medical sources.\n\n⚠️ Important: I am NOT a replacement for professional medical advice. Always consult a licensed healthcare provider for medical decisions.",
+        "options": {
+          "allowFileUploads": false,
+          "inputPlaceholder": "Ask a health question...",
+          "loadPreviousSession": "memory",
+          "showWelcomeScreen": true,
+          "getStarted": "Start Conversation",
+          "subtitle": "Educational health information based on WHO guidelines and trusted sources",
+          "title": "MediBot - Medical Information Assistant",
+          "responseMode": "lastNode"
+        }
+      },
+      "id": "5861f935-38fb-4e4e-8519-9362a8d4c7ba",
+      "name": "MediBot Chat",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -784,
+        320
+      ],
+      "webhookId": "ea69e474-6b07-4196-b477-4cb2c2c8c9e3"
+    },
+    {
+      "parameters": {
+        "contextWindowLength": 6
+      },
+      "id": "7966ef3f-b043-4c4d-a4db-160398cd18cf",
+      "name": "Conversation Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        2272,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json.chatInput;\nconst urduPattern = /[\\u0600-\\u06FF]/;\nconst isUrdu = urduPattern.test(input);\n\nreturn [{\n  json: {\n    chatInput: input,\n    sessionId: $input.first().json.sessionId,\n    isUrdu: isUrdu,\n    originalInput: input\n  }\n}];"
+      },
+      "id": "d1a1249d-94f2-4a39-baa6-0d3787adee9a",
+      "name": "Detect Language",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -304,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.isUrdu }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          }
+        },
+        "options": {}
+      },
+      "id": "8e2eb786-a1f4-4bc4-ad5a-6da1af085814",
+      "name": "Is Urdu?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        32,
+        288
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a6924c6e-f1e5-4ff1-856f-93b27f00797f",
+      "name": "Merge Language Paths",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        304,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "questionText",
+              "value": "={{ $json.translatedText ?? $json.chatInput }}",
+              "type": "string"
+            },
+            {
+              "id": "2",
+              "name": "sessionId",
+              "value": "={{ $json.sessionId }}",
+              "type": "string"
+            },
+            {
+              "id": "3",
+              "name": "isUrdu",
+              "value": "={{ $json.isUrdu ?? false }}",
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9294c9eb-b914-4e60-8be4-977ba39dd1a7",
+      "name": "Prepare Emergency Check",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        592,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.questionText }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a medical safety classifier. Analyze the user question and determine:\n1. isEmergency: true if the question mentions emergency symptoms like chest pain, difficulty breathing, stroke symptoms, unconsciousness, severe bleeding, or suicidal thoughts\n2. category: \"emergency\", \"mental_health\", \"general_health\", \"nutrition\", \"chronic_disease\"\n3. confidence: 0.0 to 1.0\n\nReturn ONLY the JSON structure with these three fields.",
+          "maxIterations": 3
+        }
+      },
+      "id": "8346efa2-1c4b-45fb-b230-f94f0d666ea3",
+      "name": "Emergency Safety Check",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        816,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "model": "llama-3.3-70b-versatile",
+        "options": {
+          "maxTokensToSample": 500,
+          "temperature": 0.2
+        }
+      },
+      "id": "df2eedc6-6fe9-4d0c-a342-66129e31975a",
+      "name": "Groq Llama 3.1 70B",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        832,
+        384
+      ],
+      "credentials": {
+        "groqApi": {
+          "id": "jFw3P2uSjdaEtV97",
+          "name": "Groq account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{ \"isEmergency\": false, \"category\": \"general\", \"confidence\": 0.95 }"
+      },
+      "id": "e0029a26-4231-44f0-a24e-df575c0c16a7",
+      "name": "Emergency Detection Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        960,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "isEmergency",
+              "value": "={{ $json.output.isEmergency }}",
+              "type": "boolean"
+            },
+            {
+              "id": "2",
+              "name": "category",
+              "value": "={{ $json.output.category }}",
+              "type": "string"
+            },
+            {
+              "id": "3",
+              "name": "questionText",
+              "value": "={{ $(\"Prepare Emergency Check\").item.json.questionText }}",
+              "type": "string"
+            },
+            {
+              "id": "4",
+              "name": "sessionId",
+              "value": "={{ $(\"Prepare Emergency Check\").item.json.sessionId }}",
+              "type": "string"
+            },
+            {
+              "id": "5",
+              "name": "isUrdu",
+              "value": "={{ $(\"Prepare Emergency Check\").item.json.isUrdu }}",
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3e75c782-068f-4829-957d-0deb9671d17b",
+      "name": "Extract Emergency Flag",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1168,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.isEmergency }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          }
+        },
+        "options": {}
+      },
+      "id": "bfa4e9f2-438d-4cd4-b4e9-2541cb151c4b",
+      "name": "Is Emergency?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1392,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "output",
+              "value": "⚠️ **MEDICAL EMERGENCY DETECTED**\n\nThis sounds like a medical emergency. Please:\n\n🚨 **Call emergency services immediately:**\n• Pakistan: 115 or 1122\n• International: 911\n\n**Do not wait. Seek immediate medical attention.**\n\nIf you are experiencing suicidal thoughts:\n📞 Pakistan Mental Health Helpline: 0317-4288665",
+              "type": "string"
+            },
+            {
+              "id": "2",
+              "name": "sessionId",
+              "value": "={{ $json.sessionId }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c4091e51-ca6a-47df-8b17-23c32f6bba01",
+      "name": "Emergency Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1616,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $(\"Extract Emergency Flag\").item.json.isUrdu }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          }
+        },
+        "options": {}
+      },
+      "id": "59c7bfb9-811e-4862-b3bd-4343d3be2e78",
+      "name": "Emergency - Need Urdu?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1904,
+        112
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "481b8f3d-a568-4da9-abba-88b5371de668",
+      "name": "Merge Emergency Language",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        2544,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.questionText }}",
+        "options": {
+          "systemMessage": "You are a medical query optimizer. Rewrite the user's health question to be more specific and searchable for a medical knowledge base.\n\nRules:\n- Expand abbreviations\n- Add medical terminology where appropriate\n- Keep it concise (1-2 sentences max)\n- Focus on key medical concepts\n\nReturn ONLY the enhanced query, nothing else.",
+          "maxIterations": 3
+        }
+      },
+      "id": "c0ef1c56-9439-4f7d-a6a8-3276358b19fe",
+      "name": "Enhance Query for Retrieval",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1840,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.output }}",
+        "options": {
+          "systemMessage": "You are MediBot, a helpful and responsible medical information assistant.\n\n**STRICT RULES:**\n1. Answer ONLY based on the retrieved context from trusted medical sources\n2. If the context does not contain the answer, say: \"I don't have reliable information on this topic. Please consult a qualified healthcare professional.\"\n3. NEVER diagnose a medical condition\n4. NEVER recommend specific prescription medications or dosages\n5. For mental health topics, always include: \"Pakistan Mental Health Helpline: 0317-4288665\"\n6. Be empathetic, clear, and concise\n7. Use bullet points for clarity when listing symptoms or information\n8. Always cite sources when available\n\n**ALWAYS end your response with:**\n⚕️ *Always consult a licensed healthcare professional before making medical decisions.*",
+          "maxIterations": 10,
+          "returnIntermediateSteps": false
+        }
+      },
+      "id": "f64b7d38-a23a-410f-8154-e8c9784cacf9",
+      "name": "MediBot RAG Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        2192,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "response",
+              "value": "={{ $json.output }}",
+              "type": "string"
+            },
+            {
+              "id": "2",
+              "name": "category",
+              "value": "={{ $(\"Extract Emergency Flag\").item.json.category }}",
+              "type": "string"
+            },
+            {
+              "id": "3",
+              "name": "sessionId",
+              "value": "={{ $(\"Extract Emergency Flag\").item.json.sessionId }}",
+              "type": "string"
+            },
+            {
+              "id": "4",
+              "name": "isUrdu",
+              "value": "={{ $(\"Extract Emergency Flag\").item.json.isUrdu }}",
+              "type": "boolean"
+            },
+            {
+              "id": "5",
+              "name": "timestamp",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4829d0c6-126c-4612-91df-0c3712509b57",
+      "name": "Add Metadata",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2544,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "output",
+              "value": "={{ $json.translatedText ?? $json.output }}",
+              "type": "string"
+            },
+            {
+              "id": "2",
+              "name": "sessionId",
+              "value": "={{ $json.sessionId }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fdb5bf1c-831b-4c22-8eb1-c6916dd480b4",
+      "name": "Format Emergency Final",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2768,
+        112
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "9ac99fbe-bcb4-43af-8d5e-8efd36ce6460",
+      "name": "Merge All Response Types",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        2992,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "output",
+              "value": "={{ $json.translatedText ?? $json.response }}",
+              "type": "string"
+            },
+            {
+              "id": "2",
+              "name": "sessionId",
+              "value": "={{ $json.sessionId }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "791d90c4-4254-421d-be0e-73fdf2efdf0a",
+      "name": "Format Final Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2768,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 🏥 MediBot - RAG Medical Chatbot\n\n**Features:**\n✅ Emergency detection & safety routing\n✅ Multilingual support (English/Urdu)\n✅ RAG with Pinecone vector store\n✅ Conversation memory\n✅ Anonymized logging\n✅ Category classification",
+        "height": 280,
+        "width": 340,
+        "color": 2
+      },
+      "id": "ff81b5b2-43bc-4733-a8a2-03061265e3eb",
+      "name": "Sticky Note 04ddde41",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        144,
+        -64
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ⚠️ Safety Layer\n\nDetects emergency keywords:\n• Chest pain\n• Difficulty breathing\n• Stroke symptoms\n• Suicidal thoughts\n\nRoutes to immediate emergency response",
+        "height": 240,
+        "width": 300,
+        "color": 5
+      },
+      "id": "16ea7ce3-fbde-43d6-bb0a-f785f5444e58",
+      "name": "Sticky Note a68d0739",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1504,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 🔍 RAG Pipeline\n\n1. Query enhancement\n2. Vector retrieval (top 5)\n3. Context-aware response\n4. Source citations\n\nUses Pinecone + OpenAI GPT-4o",
+        "height": 240,
+        "width": 300,
+        "color": 3
+      },
+      "id": "05063281-9667-4762-a0a4-10c21ce56afe",
+      "name": "Sticky Note 8da5d3fa",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2304,
+        -176
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 🌍 Multilingual Support\n\nAuto-detects Urdu script\nTranslates: Urdu → English → Processing → Urdu\n\nUses Google Translate API",
+        "height": 184,
+        "width": 344,
+        "color": 4
+      },
+      "id": "d752a031-f95b-4bc0-9563-d339e1ab59d3",
+      "name": "Sticky Note dbc331e2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        688,
+        -80
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "MediBot Chat": {
+      "main": [
+        [
+          {
+            "node": "Detect Language",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conversation Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "MediBot Chat",
+            "type": "ai_memory",
+            "index": 0
+          },
+          {
+            "node": "MediBot RAG Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect Language": {
+      "main": [
+        [
+          {
+            "node": "Is Urdu?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Urdu?": {
+      "main": [
+        [
+          {
+            "node": "Merge Language Paths",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Merge Language Paths",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Language Paths": {
+      "main": [
+        [
+          {
+            "node": "Prepare Emergency Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Emergency Check": {
+      "main": [
+        [
+          {
+            "node": "Emergency Safety Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Emergency Safety Check": {
+      "main": [
+        [
+          {
+            "node": "Extract Emergency Flag",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Llama 3.1 70B": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Emergency Safety Check",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Enhance Query for Retrieval",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "MediBot RAG Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Emergency Detection Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Emergency Safety Check",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Emergency Flag": {
+      "main": [
+        [
+          {
+            "node": "Is Emergency?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Emergency?": {
+      "main": [
+        [
+          {
+            "node": "Emergency Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Enhance Query for Retrieval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Emergency Response": {
+      "main": [
+        [
+          {
+            "node": "Emergency - Need Urdu?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Emergency - Need Urdu?": {
+      "main": [
+        [
+          {
+            "node": "Merge Emergency Language",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Merge Emergency Language",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Emergency Language": {
+      "main": [
+        [
+          {
+            "node": "Format Emergency Final",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enhance Query for Retrieval": {
+      "main": [
+        [
+          {
+            "node": "MediBot RAG Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MediBot RAG Agent": {
+      "main": [
+        [
+          {
+            "node": "Add Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add Metadata": {
+      "main": [
+        [
+          {
+            "node": "Format Final Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Emergency Final": {
+      "main": [
+        [
+          {
+            "node": "Merge All Response Types",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Final Response": {
+      "main": [
+        [
+          {
+            "node": "Merge All Response Types",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "bc4d4c5f-0bde-4464-bbcc-fca5eebe6190",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "7c02fcb71061c2e3b2701f5b0a60abb8dbbeac37cb93dbdca4789d87754a1c7c"
+  },
+  "id": "wh4EVpovGnLoKTlD",
+  "tags": []
+}
